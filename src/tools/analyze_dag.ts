@@ -146,8 +146,11 @@ const ANALYZE_CITATION_KEYS = [
 export function handler(input: Input): Output {
   // Discriminate on the dagitty_string variant.
   let dag: DAG;
+  let parseWarnings: string[] = [];
   if ('dagitty_string' in input) {
-    dag = parseDagitty.handler(input);
+    const parsed = parseDagitty.handler(input);
+    parseWarnings = parsed.warnings ?? [];
+    dag = parsed;
   } else {
     dag = input;
   }
@@ -193,7 +196,7 @@ export function handler(input: Input): Output {
   }
 
   const allDirected = result.all.filter(p => isDirectedCausalPath(p, engineEdges));
-  const diagnostics = buildDiagnosticsBlock(dag, result, engineNodes, engineEdges);
+  const diagnostics = buildDiagnosticsBlock(dag, result, engineNodes, engineEdges, parseWarnings);
 
   const citations: Citation[] = ANALYZE_CITATION_KEYS.map(k => ({ ...CITATIONS[k] }));
 
@@ -220,18 +223,23 @@ function buildDiagnosticsBlock(
     truncated?: { candidates: boolean; paths: boolean };
   },
   engineNodes: EngineNode[],
-  engineEdges: EngineEdge[]
+  engineEdges: EngineEdge[],
+  parseWarnings: string[] = []
 ): DiagnosticsBlock {
   const flags: DiagnosticsBlock['flags'] = [];
+
+  // The analysis ran on a graph that differs from the literal input text.
+  for (const w of parseWarnings) flags.push(makeFlag('INPUT_REWRITTEN', w));
 
   // Truncation warnings: set-validity checks are exact d-separation tests,
   // but candidate enumeration and the displayed path lists are bounded.
   if (result.truncated?.candidates) {
     flags.push(makeFlag(
       'IDENT_CANDIDATES_TRUNCATED',
-      'The DAG has more eligible adjustment candidates than the subset-enumeration cap; ' +
-      'minimal_adjustment_sets may be incomplete. Reduce the covariate count or verify a ' +
-      'proposed set directly with check_overadjustment.'
+      'The DAG has more eligible adjustment candidates than can be enumerated exhaustively. ' +
+      'Identifiability is still decided exactly, and every set listed is valid and cannot be ' +
+      'reduced, but other minimal sets may exist that are not listed. Verify any other ' +
+      'proposed set with check_overadjustment.'
     ));
   }
   if (result.truncated?.paths) {
@@ -244,10 +252,11 @@ function buildDiagnosticsBlock(
   }
 
   // Identifiability flags.
-  if (result.backdoor.length === 0) {
+  // Decided from the exact set computation, not from the (bounded) path list.
+  if (result.sets.length === 1 && result.sets[0]!.length === 0) {
     flags.push(makeFlag(
       'IDENT_EMPTY_SET',
-      'No backdoor paths exist; the total effect is identifiable without adjustment.'
+      'No open backdoor paths exist; the total effect is identifiable without adjustment.'
     ));
   } else if (result.sets.length === 0) {
     flags.push(makeFlag(

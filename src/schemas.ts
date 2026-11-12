@@ -40,7 +40,7 @@ export const MAX_EDGES = 150;
 export const MAX_SAMPLE_SIZE = 10_000;
 export const MAX_DAGITTY_LENGTH = 20_000;
 
-export const DAGSchema = z.object({
+const DAGShape = z.object({
   nodes: z.array(NodeSchema).max(
     MAX_NODES,
     `DAG exceeds the ${MAX_NODES}-node limit. Reduce the graph to the variables relevant to the exposure-outcome question.`
@@ -52,6 +52,52 @@ export const DAGSchema = z.object({
   exposure: z.string().optional(),
   outcome: z.string().optional(),
   modifiers: z.array(ModifierSchema).optional(),
+});
+
+// Structural integrity. A DAG whose edges point at undeclared nodes, or that
+// declares the same id twice, is not analyzed "as best we can": the engine
+// would silently treat the phantom node as unmeasured (or merge the twins),
+// and the answer would describe a graph the caller never wrote.
+export function dagStructureIssues(dag: {
+  nodes: Array<{ id: string }>;
+  edges: Array<{ src: string; tgt: string }>;
+  exposure?: string;
+  outcome?: string;
+}): string[] {
+  const issues: string[] = [];
+  const seen = new Set<string>();
+  const dup = new Set<string>();
+  for (const n of dag.nodes) {
+    if (seen.has(n.id)) dup.add(n.id);
+    seen.add(n.id);
+  }
+  if (dup.size) {
+    issues.push(
+      `Duplicate node id(s): ${[...dup].map(d => `'${d}'`).join(', ')}. Every node id must be unique.`
+    );
+  }
+  const missing = new Set<string>();
+  for (const e of dag.edges) {
+    if (!seen.has(e.src)) missing.add(e.src);
+    if (!seen.has(e.tgt)) missing.add(e.tgt);
+    if (e.src === e.tgt) issues.push(`Self-loop on '${e.src}' is not allowed in a DAG.`);
+  }
+  if (missing.size) {
+    issues.push(
+      `Edge(s) reference undeclared node(s): ${[...missing].map(d => `'${d}'`).join(', ')}. ` +
+      `Add them to \`nodes\` (use type 'latent' if unmeasured) or remove the edges.`
+    );
+  }
+  if (dag.exposure !== undefined && dag.exposure === dag.outcome) {
+    issues.push(`exposure and outcome are the same node ('${dag.exposure}').`);
+  }
+  return issues;
+}
+
+export const DAGSchema = DAGShape.superRefine((dag, ctx) => {
+  for (const message of dagStructureIssues(dag)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+  }
 });
 
 export type DAG = z.infer<typeof DAGSchema>;
@@ -67,6 +113,10 @@ export const FLAG_SEVERITY = {
   IDENT_MULTIPLE_SETS: 'info',
   IDENT_CANDIDATES_TRUNCATED: 'warning',
   IDENT_PATHS_TRUNCATED: 'warning',
+  INPUT_REWRITTEN: 'warning',
+  ADJ_INSUFFICIENT: 'critical',
+  ADJ_INSTRUMENT: 'warning',
+  ADJ_LATENT_MEMBER: 'warning',
   CONF_LATENT_ON_BACKDOOR: 'warning',
   OVERADJ_DESCENDANT: 'critical',
   OVERADJ_COLLIDER: 'critical',
@@ -130,6 +180,10 @@ export const CITATIONS = {
   greenland_collider_2003: {
     source: 'Greenland 2003',
     reference: 'Quantifying biases in causal models: classical confounding versus collider-stratification bias, Epidemiology 14(3):300–306',
+  },
+  myers_instrument_2011: {
+    source: 'Myers et al. 2011',
+    reference: 'Effects of adjusting for instrumental variables on bias and variance of effect estimates from nonexperimental data, American Journal of Epidemiology 174(11):1213–1222',
   },
   vanderweele_robins_em_2007: {
     source: 'VanderWeele & Robins 2007',

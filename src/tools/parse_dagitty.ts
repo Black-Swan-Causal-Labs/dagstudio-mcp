@@ -16,16 +16,24 @@ export const InputSchema = z.object({
 });
 export type Input = z.infer<typeof InputSchema>;
 
-export const OutputSchema = DAGSchema;
-export type Output = DAG;
+// `warnings` lists constructs the parser rewrote (e.g. `<->` → explicit latent
+// node) or accepted without applying (e.g. [adjusted]). Absent when empty.
+export const OutputSchema = z.intersection(
+  DAGSchema,
+  z.object({ warnings: z.array(z.string()).optional() })
+);
+export type Output = DAG & { warnings?: string[] };
 
 export const descriptor = {
   name: 'parse_dagitty',
   description:
     "Parse a dagitty DSL string into the canonical DAG shape used by other DAG Studio tools. " +
-    "Accepts dagitty('dag { ... }'), dagitty(\"...\"), and dagitty::dagitty(...) forms. " +
-    "Bidirected (<->) and undirected (--) edges are skipped — DAG Studio represents only " +
-    "directed edges.\n\n" +
+    "Accepts the bare DSL (dag { ... }, as exported by dagitty.net) and the R forms " +
+    "dagitty('dag { ... }'), dagitty(\"...\"), and dagitty::dagitty(...). Supports quoted node " +
+    "names, chains (A -> B -> C), and node groups ({A B} -> C).\n\n" +
+    "A bidirected edge (A <-> B) is converted to an explicit latent common cause and reported " +
+    "in `warnings`. Undirected edges (--) and anything else that cannot be represented as a " +
+    "DAG are rejected with an error; no statement is ever dropped silently.\n\n" +
     "This tool parses notation; it does not validate that the encoded DAG is a correct or " +
     "complete causal model. That is a domain-knowledge question outside the scope of any " +
     "graph tool.\n\n" +
@@ -46,7 +54,8 @@ export const descriptor = {
         minLength: 1,
         maxLength: 20000,
         description:
-          "A dagitty DSL string, e.g., \"dagitty('dag { X [exposure]; Y [outcome]; X -> Y }')\".",
+          "A dagitty DSL string, e.g. \"dag { X [exposure]; Y [outcome]; X -> Y }\" or " +
+          "\"dagitty('dag { X [exposure]; Y [outcome]; X -> Y }')\".",
       },
     },
     required: ['dagitty_string'],
@@ -74,7 +83,7 @@ export function handler(input: Input): Output {
   return toDAG(parsed);
 }
 
-function toDAG(parsed: ParsedDagitty): DAG {
+function toDAG(parsed: ParsedDagitty): Output {
   return {
     nodes: parsed.nodes.map(n => ({
       id: n.id,
@@ -84,6 +93,7 @@ function toDAG(parsed: ParsedDagitty): DAG {
     edges: parsed.edges.map(e => ({ src: e.src, tgt: e.tgt })),
     exposure: parsed.exposure ?? undefined,
     outcome: parsed.outcome ?? undefined,
+    ...(parsed.warnings.length ? { warnings: parsed.warnings } : {}),
   };
 }
 

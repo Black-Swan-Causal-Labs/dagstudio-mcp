@@ -12,11 +12,13 @@ import { z } from 'zod';
 
 import {
   allPaths,
-  backdoorPaths,
+  checkAdjustmentSet,
   descendants,
+  dSeparated,
   hasCycle,
   isCollider,
   pathBlocked,
+  structuralRole,
 } from '../../dag-engine.js';
 import type { EngineEdge, EngineNode } from '../../dag-engine.js';
 
@@ -52,7 +54,11 @@ export const InputSchema = z.union([
 export type Input = z.infer<typeof InputSchema>;
 
 export const OutputSchema = z.object({
+  // ok = the set is a valid adjustment set for the total effect: it blocks
+  // every backdoor path (`sufficient`) AND has no overadjustment problem.
   ok: z.boolean(),
+  sufficient: z.boolean(),
+  open_backdoor_paths: z.array(z.array(z.string())),
   problematic_variables: z.array(z.object({
     id: z.string(),
     reason: z.enum(['descendant_of_exposure', 'collider', 'descendant_of_collider']),
@@ -68,8 +74,13 @@ export type Output = z.infer<typeof OutputSchema>;
 export const descriptor = {
   name: 'check_overadjustment',
   description:
-    "Given a DAG and a proposed adjustment set, identify variables whose inclusion biases " +
-    "the estimate. Detects three failure modes:\n" +
+    "Validate a proposed adjustment set for the total effect of exposure on outcome. " +
+    "Answers two questions: (1) is the set SUFFICIENT — does it block every backdoor path " +
+    "(exact d-separation test; `sufficient`, with any paths left open in " +
+    "`open_backdoor_paths`); and (2) does it OVERADJUST — does any member bias the estimate. " +
+    "`ok` is true only when the set is sufficient and free of overadjustment. Use this to " +
+    "check the covariates a paper or protocol actually adjusted for.\n\n" +
+    "Overadjustment failure modes:\n" +
     "  • descendant_of_exposure — variable is caused by the exposure; conditioning on it " +
     "blocks part of the causal effect being estimated, changing the estimand " +
     "(Schisterman 2009).\n" +
@@ -78,6 +89,8 @@ export const descriptor = {
     "  • descendant_of_collider — variable is downstream of an unconditioned collider; " +
     "conditioning induces the same M-bias as conditioning on the collider directly " +
     "(Greenland 2003).\n\n" +
+    "Also warns (without failing the set) when a member is instrument-like — it affects the " +
+    "outcome only through the exposure — or is declared latent.\n\n" +
     "Accepts either a canonical DAG object or a dagitty_string; both forms must be paired " +
     "with adjustment_set.\n\n" +
     "Outputs are conditional on the encoded structure. DAG Studio verifies analyses given a " +
@@ -113,8 +126,11 @@ export const descriptor = {
 export function handler(input: Input): Output {
   // Discriminate on dagitty_string variant.
   let dag: DAG;
+  let parseWarnings: string[] = [];
   if ('dagitty_string' in input) {
-    dag = parseDagitty.handler({ dagitty_string: input.dagitty_string });
+    const parsed = parseDagitty.handler({ dagitty_string: input.dagitty_string });
+    parseWarnings = parsed.warnings ?? [];
+    dag = parsed;
   } else {
     dag = input.dag;
   }
@@ -162,8 +178,30 @@ export function handler(input: Input): Output {
     }
   }
 
+  const exp = dag.exposure;
+  const out = dag.outcome;
   const problematic = classifyAdjustmentSet(dag, Z, engineNodes, engineEdges);
-  const ok = problematic.length === 0;
+  const check = checkAdjustmentSet(exp, out, Z, engineNodes, engineEdges);
+  const sufficient = check.blocksBackdoor;
+  const ok = sufficient && problematic.length === 0;
+
+  // Backdoor paths the set leaves open (bounded listing, for explanation only;
+  // `sufficient` itself comes from the exact d-separation test).
+  const openBackdoor = sufficient ? [] : allPaths(exp, out, engineEdges).filter(p =>
+    p.length >= 2 &&
+    engineEdges.some(e => e.src === p[1] && e.tgt === exp) &&
+    !pathBlocked(p, Z, engineEdges)
+  );
+
+  // Instrument-like members: ancestors of the exposure that, given the rest of
+  // the set, have no open route to the outcome except through the exposure.
+  // (An exposure-ancestor that sits on a backdoor path is a legitimate
+  // blocker and is not flagged.)
+  const backdoorEdges = engineEdges.filter(e => e.src !== exp);
+  const instruments = Z.filter(z =>
+    structuralRole(z, exp, out, engineEdges) === 'instrument' &&
+    dSeparated(z, out, Z.filter(v => v !== z), backdoorEdges)
+  );
 
   // Citations: pearl_backdoor always; schisterman on any DESCENDANT;
   // greenland_collider on any COLLIDER or DESCENDANT_OF_COLLIDER (per spec §5.4).
@@ -174,6 +212,7 @@ export function handler(input: Input): Output {
   if (problematic.some(p => p.reason === 'collider' || p.reason === 'descendant_of_collider')) {
     citationKeys.add('greenland_collider_2003');
   }
+  if (instruments.length) citationKeys.add('myers_instrument_2011');
   const citations: Citation[] = [...citationKeys].map(k => ({ ...CITATIONS[k] }));
 
   // Build flags from the per-variable classification.
@@ -182,25 +221,52 @@ export function handler(input: Input): Output {
     code: REASON_TO_FLAG[p.reason],
     message: p.explanation,
   }));
+  const addFlag = (code: FlagCode, message: string) =>
+    flags.push({ severity: FLAG_SEVERITY[code], code, message });
 
-  // identifiability: any *critical* overadjustment flag (descendant or collider)
-  // means the proposed estimand is biased; descendant_of_collider is a warning,
-  // not critical, so doesn't flip identifiability. (Severity is fixed per code
-  // in FLAG_SEVERITY.)
-  const hasCriticalOveradj = flags.some(f => f.severity === 'critical');
+  for (const w of parseWarnings) addFlag('INPUT_REWRITTEN', w);
+  if (!sufficient) {
+    const shown = openBackdoor.slice(0, 5).map(p => p.join(' – ')).join('; ');
+    addFlag(
+      'ADJ_INSUFFICIENT',
+      `The set {${Z.join(', ')}} does not block every backdoor path from '${exp}' to '${out}'` +
+      (shown ? `; still open: ${shown}${openBackdoor.length > 5 ? '; …' : ''}.` : '.') +
+      ' The estimate remains confounded under this DAG.'
+    );
+  }
+  for (const z of instruments) {
+    addFlag(
+      'ADJ_INSTRUMENT',
+      `'${z}' is instrument-like: given the rest of the set it relates to the outcome only ` +
+      'through the exposure. Adjusting for it removes no confounding, costs precision, and ' +
+      'amplifies bias from any unmeasured confounding (Myers et al. 2011).'
+    );
+  }
+  for (const z of check.latentMembers) {
+    addFlag(
+      'ADJ_LATENT_MEMBER',
+      `'${z}' is declared latent (unmeasured) and cannot be adjusted for in practice.`
+    );
+  }
+
+  // The proposed analysis identifies the total effect only if the set is
+  // sufficient and carries no critical overadjustment flag.
+  const hasCritical = flags.some(f => f.severity === 'critical');
 
   const diagnostics: DiagnosticsBlock = {
-    identifiability: hasCriticalOveradj ? 'unidentifiable' : 'identifiable',
+    identifiability: hasCritical ? 'unidentifiable' : 'identifiable',
     unmeasured_confounding_present: false,
-    overadjustment_detected: !ok,
-    overadjustment_variables: ok ? undefined : problematic.map(p => p.id),
+    overadjustment_detected: problematic.length > 0,
+    overadjustment_variables: problematic.length ? problematic.map(p => p.id) : undefined,
     flags,
   };
 
-  const recommendation = buildRecommendation(problematic, Z);
+  const recommendation = buildRecommendation(problematic, Z, sufficient, instruments);
 
   return {
     ok,
+    sufficient,
+    open_backdoor_paths: openBackdoor,
     problematic_variables: problematic,
     recommendation,
     diagnostics,
@@ -294,18 +360,38 @@ function classifyAdjustmentSet(
   return problematic;
 }
 
-function buildRecommendation(problematic: Problematic[], Z: string[]): string {
-  if (problematic.length === 0) {
-    if (Z.length === 0) {
-      return "The empty adjustment set contains no overadjustment problems by construction. " +
-             "Run analyze_dag to verify identifiability separately.";
-    }
-    return `The proposed adjustment set {${Z.join(', ')}} is free of overadjustment per the ` +
-           `three checks above. Run analyze_dag to verify it actually blocks all open ` +
-           `backdoor paths.`;
+function buildRecommendation(
+  problematic: Problematic[],
+  Z: string[],
+  sufficient: boolean,
+  instruments: string[]
+): string {
+  const label = Z.length === 0 ? 'The empty adjustment set' : `The proposed adjustment set {${Z.join(', ')}}`;
+  const parts: string[] = [];
+  if (problematic.length > 0) {
+    const remove = problematic.map(p => `'${p.id}'`).join(', ');
+    parts.push(
+      `Remove ${remove} from the adjustment set. Each is biasing the estimate per the ` +
+      `reasons listed in problematic_variables.`
+    );
   }
-  const remove = problematic.map(p => `'${p.id}'`).join(', ');
-  return `Remove ${remove} from the adjustment set. Each is biasing the estimate per the ` +
-         `reasons listed in problematic_variables.`;
+  if (!sufficient) {
+    parts.push(
+      `${label} leaves at least one backdoor path open (see open_backdoor_paths), so it is ` +
+      `not sufficient to control confounding under this DAG. Run analyze_dag for the minimal ` +
+      `sufficient adjustment sets.`
+    );
+  }
+  if (parts.length === 0) {
+    parts.push(
+      `${label} is a valid adjustment set under this DAG: it blocks every backdoor path and ` +
+      `contains no descendant of the exposure or path-opening collider.`
+    );
+  }
+  if (instruments.length > 0) {
+    parts.push(
+      `Consider dropping the instrument-like variable(s) ${instruments.map(z => `'${z}'`).join(', ')}.`
+    );
+  }
+  return parts.join(' ');
 }
-

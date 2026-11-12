@@ -14,7 +14,7 @@ Built and maintained by [Black Swan Causal Labs](https://blackswancausallabs.com
 | `analyze_dag` | Backdoor paths, minimal sufficient adjustment sets, identifiability |
 | `parse_dagitty` | Parse dagitty DSL (raw or R-wrapped) into the structured DAG model |
 | `generate_code` | R / Python analysis code for a DAG, plus a one-click DAG Studio URL |
-| `check_overadjustment` | Detect adjustment for mediators, colliders, and descendants of exposure |
+| `check_overadjustment` | Validate a proposed adjustment set: sufficiency (blocks every backdoor path) plus adjustment for mediators, colliders, and descendants of exposure |
 | `simulate_data` | Simulate data from a DAG under user-specified structural coefficients |
 | `compute_bias` | Empirical bias of an adjustment strategy against the simulated truth |
 | `classify_effect_modification` | Classify effect-modifier structure (direct, indirect, proxy, common-cause, pure interaction) |
@@ -29,7 +29,7 @@ The engine is validated four ways for coherence: against Pearl (2009) theory, ag
 
 - 35 canonical cases: T01 to T15 (structural identification) and EM01 to EM20 (effect modification), runnable live via `validate_engine`.
 - A release-gate concordance check runs the engine head-to-head against dagitty (vendored at upstream commit `7a65777`) and stamps the attestation surfaced in tool responses.
-- 93 unit and integration tests across the engine bindings, the tool layer, and the auth gate.
+- 107 unit and integration tests across the engine bindings, the tool layer, and the auth gate.
 
 ## Hosted endpoint
 

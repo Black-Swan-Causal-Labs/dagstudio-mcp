@@ -35,11 +35,39 @@ test('parse_dagitty: chained edge syntax (A -> B -> C)', () => {
   );
 });
 
-test('parse_dagitty: bidirected and undirected edges are skipped', () => {
-  const dsl = `dagitty('dag { A; B; C; D; A -> B; C <-> D; A -- B }')`;
+test('parse_dagitty: bidirected edge becomes an explicit latent common cause', () => {
+  const dsl = `dagitty('dag { A; B; C; D; A -> B; C <-> D }')`;
   const result = handler(InputSchema.parse({ dagitty_string: dsl }));
-  // Only the A -> B directed edge survives.
-  assert.deepEqual(result.edges, [{ src: 'A', tgt: 'B' }]);
+  const latent = result.nodes.filter(n => n.type === 'latent');
+  assert.equal(latent.length, 1);
+  const u = latent[0]!.id;
+  assert.deepEqual(result.edges, [
+    { src: 'A', tgt: 'B' },
+    { src: u, tgt: 'C' },
+    { src: u, tgt: 'D' },
+  ]);
+  assert.equal(result.warnings?.length, 1);
+  assert.match(result.warnings![0]!, /C <-> D/);
+});
+
+test('parse_dagitty: undirected edge is an error, not a silent skip', () => {
+  assert.throws(
+    () => handler(InputSchema.parse({ dagitty_string: `dagitty('dag { A -- B }')` })),
+    /Undirected edge/
+  );
+});
+
+test('parse_dagitty: accepts the bare DSL without an R wrapper', () => {
+  const result = handler(InputSchema.parse({
+    dagitty_string: 'dag { X [exposure]; Y [outcome]; A -> {X Y}; "Body Mass" -> Y; X -> Y }',
+  }));
+  assert.equal(result.exposure, 'X');
+  assert.equal(result.outcome, 'Y');
+  assert.deepEqual(
+    result.edges.map(e => `${e.src}->${e.tgt}`).sort(),
+    ['A->X', 'A->Y', 'Body Mass->Y', 'X->Y']
+  );
+  assert.equal(result.warnings, undefined);
 });
 
 test('parse_dagitty: throws on missing dagitty(...) wrapper', () => {

@@ -225,3 +225,78 @@ test('analyze_dag: STRUCT_LABEL_MISMATCH fires when a mediator is mislabeled as 
   const codes = result.diagnostics.flags.map(f => f.code);
   assert.ok(codes.includes('STRUCT_LABEL_MISMATCH'));
 });
+
+// ─── Regressions ─────────────────────────────────────────────────────────────
+
+test('analyze_dag: X <-> Y is unmeasured confounding, not "no adjustment needed"', () => {
+  const out = handler(InputSchema.parse({
+    dagitty_string: 'dag { X [exposure]; Y [outcome]; X -> Y; X <-> Y }',
+  }));
+  assert.equal(out.identifiable, false);
+  assert.deepEqual(out.minimal_adjustment_sets, []);
+  assert.equal(out.diagnostics.unmeasured_confounding_present, true);
+  const codes = out.diagnostics.flags.map(f => f.code);
+  assert.ok(codes.includes('INPUT_REWRITTEN'));
+  assert.ok(codes.includes('IDENT_NONE'));
+  assert.ok(codes.includes('CONF_LATENT_ON_BACKDOOR'));
+});
+
+test('analyze_dag: group syntax keeps its confounder', () => {
+  const out = handler(InputSchema.parse({
+    dagitty_string: 'dag { X [exposure]; Y [outcome]; A -> {X Y}; X -> Y }',
+  }));
+  assert.deepEqual(out.minimal_adjustment_sets, [['A']]);
+});
+
+test('analyze_dag: a confounder declared after 20 other covariates is still found', () => {
+  let dsl = 'dag { X [exposure]; Y [outcome]; X -> Y; ';
+  for (let i = 0; i < 20; i++) dsl += `n${i} -> Y; `;
+  dsl += 'C -> X; C -> Y }';
+  const out = handler(InputSchema.parse({ dagitty_string: dsl }));
+  assert.equal(out.identifiable, true);
+  assert.deepEqual(out.minimal_adjustment_sets, [['C']]);
+  const codes = out.diagnostics.flags.map(f => f.code);
+  assert.ok(codes.includes('IDENT_CANDIDATES_TRUNCATED'));
+  assert.ok(codes.includes('IDENT_OK'));
+  assert.ok(!codes.includes('IDENT_NONE'));
+});
+
+test('analyze_dag: instrument labeled as a confounder is flagged', () => {
+  const out = handler(InputSchema.parse({
+    nodes: [
+      { id: 'Z', label: 'Z', type: 'confounder' },
+      { id: 'X', label: 'X', type: 'exposure' },
+      { id: 'Y', label: 'Y', type: 'outcome' },
+    ],
+    edges: [{ src: 'Z', tgt: 'X' }, { src: 'X', tgt: 'Y' }],
+    exposure: 'X',
+    outcome: 'Y',
+  }));
+  const mismatch = out.diagnostics.flags.filter(f => f.code === 'STRUCT_LABEL_MISMATCH');
+  assert.equal(mismatch.length, 1);
+  assert.match(mismatch[0]!.message, /instrument/);
+});
+
+test('analyze_dag: edges to undeclared nodes are rejected', () => {
+  assert.throws(
+    () => InputSchema.parse({
+      nodes: [{ id: 'X', label: 'X' }, { id: 'Y', label: 'Y' }],
+      edges: [{ src: 'X', tgt: 'Y' }, { src: 'Q', tgt: 'X' }, { src: 'Q', tgt: 'Y' }],
+      exposure: 'X',
+      outcome: 'Y',
+    }),
+    /undeclared node\(s\): 'Q'/
+  );
+});
+
+test('analyze_dag: duplicate node ids are rejected', () => {
+  assert.throws(
+    () => InputSchema.parse({
+      nodes: [{ id: 'X', label: 'X' }, { id: 'X', label: 'X again' }, { id: 'Y', label: 'Y' }],
+      edges: [{ src: 'X', tgt: 'Y' }],
+      exposure: 'X',
+      outcome: 'Y',
+    }),
+    /Duplicate node id\(s\): 'X'/
+  );
+});
