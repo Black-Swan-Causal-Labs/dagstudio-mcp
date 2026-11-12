@@ -36,6 +36,7 @@ The engine is validated four ways for coherence: against Pearl (2009) theory, ag
 
 - 35 canonical cases: T01 to T15 (structural identification) and EM01 to EM20 (effect modification), runnable live via `validate_engine`.
 - A release-gate concordance check runs the engine head-to-head against dagitty (vendored at upstream commit `7a65777`) and stamps the attestation surfaced in tool responses.
+- A randomized concordance check (`npm run concordance:fuzz`) compares the engine with dagitty on several thousand seeded random DAGs and parser round-trips. Both checks run in CI on every push.
 - 107 unit and integration tests across the engine bindings, the tool layer, and the auth gate.
 
 ## Hosted endpoint

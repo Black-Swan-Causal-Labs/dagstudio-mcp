@@ -8,7 +8,7 @@ Spec: [`MCP_REQUIREMENTS.md`](../../MCP_REQUIREMENTS.md) §5.3 and §6.3.
 
 The vendored source under `dagitty-src/` is taken from
 [github.com/jtextor/dagitty](https://github.com/jtextor/dagitty), which is
-**GPL-2.0 licensed**. The DAG Studio MCP package is MIT. To keep these
+**GPL-2.0 licensed**. The DAG Studio MCP package is Apache-2.0. To keep these
 licenses cleanly separated:
 
 - `ci/` is **never** included in the published npm tarball. The
@@ -30,6 +30,16 @@ but never enters the runtime path of any consumer's installation.
   set-of-sets equality on the minimal sufficient adjustment sets. Exits
   non-zero on disagreement. With `UPDATE_ATTESTATION=1` set, also rewrites
   `../src/attestation.ts` with the new attestation values.
+
+- `fuzz-concordance.mjs` — the same comparison on seeded random DAGs
+  (`npm run concordance:fuzz`). It checks exact minimal-set equality on
+  3,000 small DAGs, existence and minimality on 300 large DAGs (including
+  those above the engine's enumeration cap), and 3,000 parser round-trips
+  through dagitty's own serializer, including `<->` edges. Deterministic, so
+  a failure reproduces; set `FUZZ_SCALE=10` for a deeper local run. It does
+  not touch the attestation, which still reports the canonical cases only.
+
+Both scripts run in CI on every push and pull request.
 
 ## EM01–EM20 are *not* concordance-checked
 

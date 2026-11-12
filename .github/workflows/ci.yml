@@ -24,5 +24,14 @@ jobs:
       - name: Test
         run: npm test
 
+      # Head-to-head against the vendored dagitty reference engine: the 15
+      # canonical cases, then several thousand seeded random DAGs and parser
+      # round-trips. Any disagreement fails the build.
+      - name: Concordance with dagitty (canonical cases)
+        run: npm run concordance
+
+      - name: Concordance with dagitty (randomized)
+        run: npm run concordance:fuzz
+
       - name: Worker typecheck
         run: npm run worker:typecheck
