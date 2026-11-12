@@ -21,6 +21,13 @@ Built and maintained by [Black Swan Causal Labs](https://blackswancausallabs.com
 | `get_canonical_example` | Canonical teaching DAGs (confounding, M-bias, frontdoor, and others) |
 | `validate_engine` | Run the full canonical validation suite and report engine version |
 
+Input and output conventions worth knowing:
+
+- **dagitty input.** Tools that take a `dagitty_string` accept the bare DSL (`dag { ... }`, as exported by dagitty.net) or the R call (`dagitty('dag { ... }')`), with quoted node names, chains, and `{A B}` groups. A bidirected edge (`A <-> B`) is converted to an explicit latent common cause and reported as an `INPUT_REWRITTEN` flag. Undirected edges and anything else that cannot be represented as a DAG are errors; no statement is dropped silently.
+- **Canonical DAG input.** Node ids must be unique and every edge must reference a declared node. Declare unmeasured variables as nodes with `type: "latent"`.
+- **`check_overadjustment`.** `ok` is true only when the set is a valid adjustment set: it blocks every backdoor path (`sufficient`) and has no overadjustment problem. Paths left open are listed in `open_backdoor_paths`.
+- **Large DAGs.** Identifiability is decided exactly at any size within the input caps. When there are too many eligible covariates to enumerate every subset, `analyze_dag` returns valid, irreducible sets and raises `IDENT_CANDIDATES_TRUNCATED` to say the list is not exhaustive.
+
 Every analytical response carries an `engine_version` stamp, a `concordance` attestation, a `diagnostics` block with severity-coded flags, and citations to the underlying methods literature.
 
 ## Validation

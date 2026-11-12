@@ -4,7 +4,9 @@
 **Last updated:** April 2026
 **Related:** [`FDA_GUIDANCE_ALIGNMENT.md`](./FDA_GUIDANCE_ALIGNMENT.md)
 
-> **Historical note (July 2026).** This is the v1 specification as written in April 2026. The implementation has since diverged in two documented ways: the `regulatory_considerations` response envelope (section 5.2) was renamed to `diagnostics` and its `fda_reference` flag field was removed (worker-v0.2.0), and the remote transport described as deferred in section 2.3 shipped as a Cloudflare Worker with a trial-access token gate. Tool contracts otherwise match this document.
+> **Historical note (July 2026).** This is the v1 specification as written in April 2026. The implementation has since diverged in two documented ways: the `regulatory_considerations` response envelope (section 5.2) was renamed to `diagnostics` and its `fda_reference` flag field was removed (worker-v0.2.0), and the remote transport described as deferred in section 2.3 shipped as a Cloudflare Worker with a trial-access token gate. Tool contracts otherwise match this document, with the November 2026 exceptions below.
+>
+> **Historical note (November 2026, engine 0.3.0).** Three contracts changed. `parse_dagitty` (section 4.2) no longer skips bidirected or undirected edges: `<->` becomes an explicit latent node reported in a new `warnings` field, `--` is an error, and the bare `dag { ... }` form is accepted. `check_overadjustment` (section 4.4) now also tests sufficiency: `ok` means the set blocks every backdoor path and has no overadjustment problem, and the response adds `sufficient` and `open_backdoor_paths`. The flag catalog (section 5.2) gains `INPUT_REWRITTEN`, `ADJ_INSUFFICIENT`, `ADJ_INSTRUMENT`, and `ADJ_LATENT_MEMBER`. DAG inputs with duplicate node ids or edges to undeclared nodes are rejected.
 
 ---
 
