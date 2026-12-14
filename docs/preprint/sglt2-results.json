@@ -1,0 +1,104 @@
+{
+  "engine": "0.4.0+b5b3f61",
+  "rng": "xoshiro128ss-fmix32-v1",
+  "n": 10000,
+  "seeds": [
+    1,
+    100
+  ],
+  "uniqueRowsSeed42": 10000,
+  "allEdgeCoefficients": 0.5,
+  "trueTotal": 0.75,
+  "dag": {
+    "exposure": "SGLT2",
+    "outcome": "CV_event",
+    "nodes": [
+      {
+        "id": "SGLT2",
+        "label": "SGLT2",
+        "type": "exposure"
+      },
+      {
+        "id": "A1c",
+        "label": "A1c",
+        "type": "mediator"
+      },
+      {
+        "id": "CV_event",
+        "label": "CV_event",
+        "type": "outcome"
+      },
+      {
+        "id": "Age",
+        "label": "Age",
+        "type": "confounder"
+      },
+      {
+        "id": "eGFR",
+        "label": "eGFR",
+        "type": "confounder"
+      },
+      {
+        "id": "HF_history",
+        "label": "HF_history",
+        "type": "confounder"
+      }
+    ],
+    "edges": [
+      {
+        "src": "SGLT2",
+        "tgt": "A1c"
+      },
+      {
+        "src": "SGLT2",
+        "tgt": "CV_event"
+      },
+      {
+        "src": "A1c",
+        "tgt": "CV_event"
+      },
+      {
+        "src": "Age",
+        "tgt": "SGLT2"
+      },
+      {
+        "src": "Age",
+        "tgt": "CV_event"
+      },
+      {
+        "src": "eGFR",
+        "tgt": "SGLT2"
+      },
+      {
+        "src": "eGFR",
+        "tgt": "CV_event"
+      },
+      {
+        "src": "HF_history",
+        "tgt": "SGLT2"
+      },
+      {
+        "src": "HF_history",
+        "tgt": "CV_event"
+      }
+    ]
+  },
+  "crude": {
+    "mean": 1.499147165536229,
+    "bias": 0.749147165536229,
+    "mcse": 0.000638595795304483,
+    "seed42": 1.5008179970893167
+  },
+  "adjusted": {
+    "mean": 0.7503772042887594,
+    "bias": 0.00037720428875942513,
+    "mcse": 0.0009558278585056077,
+    "seed42": 0.7517296785121251
+  },
+  "withMediator": {
+    "mean": 0.5006766424148149,
+    "bias": -0.2493233575851851,
+    "mcse": 0.0009842161771295198,
+    "seed42": 0.5005578096384652
+  }
+}
