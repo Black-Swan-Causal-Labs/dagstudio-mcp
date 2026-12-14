@@ -21,34 +21,7 @@ import {
 import { ATTESTATION } from './attestation.js';
 import { ENGINE_VERSION } from './version.js';
 
-import * as parseDagitty from './tools/parse_dagitty.js';
-import * as analyzeDag from './tools/analyze_dag.js';
-import * as checkOveradjustment from './tools/check_overadjustment.js';
-import * as getCanonicalExample from './tools/get_canonical_example.js';
-import * as validateEngine from './tools/validate_engine.js';
-import * as generateCode from './tools/generate_code.js';
-import * as classifyEffectModification from './tools/classify_effect_modification.js';
-import * as simulateData from './tools/simulate_data.js';
-import * as computeBias from './tools/compute_bias.js';
-
-// Tool registry. Add new tools here as they land.
-const TOOLS = [
-  parseDagitty,
-  analyzeDag,
-  checkOveradjustment,
-  getCanonicalExample,
-  validateEngine,
-  generateCode,
-  classifyEffectModification,
-  simulateData,
-  computeBias,
-] as const;
-type ToolModule = (typeof TOOLS)[number];
-
-const HANDLERS: Record<string, ToolModule> = Object.fromEntries(
-  TOOLS.map(t => [t.descriptor.name, t])
-);
-const DESCRIPTORS = TOOLS.map(t => t.descriptor);
+import { HANDLERS, DESCRIPTORS } from './registry.js';
 
 const server = new Server(
   { name: 'dag-studio-mcp', version: '0.1.0' },
@@ -61,7 +34,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: rawArgs } = request.params;
-  const tool = HANDLERS[name];
+  const tool = HANDLERS.get(name);
   if (!tool) {
     return {
       content: [{ type: 'text' as const, text: `Unknown tool: ${name}` }],

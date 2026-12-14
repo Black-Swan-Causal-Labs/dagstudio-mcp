@@ -9,6 +9,10 @@ Built and maintained by [Black Swan Causal Labs](https://blackswancausallabs.com
 
 ## Tools
 
+Eight read-only computations share one allowlist across stdio and the hosted Worker. They do not edit a canvas, run generated code, or persist an analysis. The experimental effect modification classifier is excluded from discovery and dispatch.
+
+The [construction skill](skills/construct-causal-dag/SKILL.md) and [review skill](skills/review-causal-dag/SKILL.md) are companion packages. Install each directory in a compatible skill client. They do not register additional MCP tools or require automatic skills discovery.
+
 | Tool | What it does |
 |---|---|
 | `analyze_dag` | Backdoor paths, minimal sufficient adjustment sets, identifiability |
@@ -16,8 +20,7 @@ Built and maintained by [Black Swan Causal Labs](https://blackswancausallabs.com
 | `generate_code` | R / Python analysis code for a DAG, plus a one-click DAG Studio URL |
 | `check_overadjustment` | Validate a proposed adjustment set: sufficiency (blocks every backdoor path) plus adjustment for mediators, colliders, and descendants of exposure |
 | `simulate_data` | Simulate data from a DAG under user-specified structural coefficients |
-| `compute_bias` | Empirical bias of an adjustment strategy against the simulated truth |
-| `classify_effect_modification` | Classify effect-modifier structure (direct, indirect, proxy, common-cause, pure interaction) |
+| `compute_bias` | Compare crude and adjusted estimates with the model total effect |
 | `get_canonical_example` | Canonical teaching DAGs (confounding, M-bias, frontdoor, and others) |
 | `validate_engine` | Run the full canonical validation suite and report engine version |
 
@@ -28,16 +31,20 @@ Input and output conventions worth knowing:
 - **`check_overadjustment`.** `ok` is true only when the set is a valid adjustment set: it blocks every backdoor path (`sufficient`) and has no overadjustment problem. Paths left open are listed in `open_backdoor_paths`.
 - **Large DAGs.** Identifiability is decided exactly at any size within the input caps. When there are too many eligible covariates to enumerate every subset, `analyze_dag` returns valid, irreducible sets and raises `IDENT_CANDIDATES_TRUNCATED` to say the list is not exhaustive.
 
-Every analytical response carries an `engine_version` stamp, a `concordance` attestation, a `diagnostics` block with severity-coded flags, and citations to the underlying methods literature.
+Interpret diagnostics.identifiability as the existence of a measured backdoor set for the total effect. Assess a particular choice separately using ok or adjustment_set_valid. A latent member can block a path mathematically while remaining unavailable for adjustment.
+
+### Reproducible simulations
+
+Engine 0.4.0 replaces a short-period generator with xoshiro128ss-fmix32-v1. Old seeds intentionally yield different samples. Keep the ordered DAG, seed, n, coefficients, RNG, engine version and adjustment set together. Legacy bias fields retain their names for compatibility and report single-run estimation errors. Run `node --import tsx scripts/preprint-simulation.mts` from the source checkout for paired estimates over 100 seeds with Monte Carlo standard errors. These are continuous synthetic outcomes with arbitrary coefficients, without a clinical effect interpretation.
 
 ## Validation
 
 The engine is validated four ways for coherence: against Pearl (2009) theory, against the reference implementation dagitty (Textor et al. 2016), against DAG Studio's own analytical results, and empirically via `compute_bias` on simulated data.
 
-- 35 canonical cases: T01 to T15 (structural identification) and EM01 to EM20 (effect modification), runnable live via `validate_engine`.
+- 15 public cases T01–T15 for adjustment sets. The separate 20 experimental effect modification fixtures remain internal.
 - A release-gate concordance check runs the engine head-to-head against dagitty (vendored at upstream commit `7a65777`) and stamps the attestation surfaced in tool responses.
 - A randomized concordance check (`npm run concordance:fuzz`) compares the engine with dagitty on several thousand seeded random DAGs and parser round-trips. Both checks run in CI on every push.
-- 107 unit and integration tests across the engine bindings, the tool layer, and the auth gate.
+- Unit and integration tests across the engine bindings, the tool layer, and the auth gate.
 
 ## Hosted endpoint
 

@@ -3,6 +3,8 @@
 // Deterministic given seed. Output is for sensitivity analysis and structural
 // demonstration only — not a substitute for analysis of real data.
 
+import { graphStatus } from '../graph-status.js';
+import { SIMULATION_RNG } from '../../dag-engine.js';
 import { z } from 'zod';
 
 import {
@@ -44,6 +46,8 @@ export const OutputSchema = z.object({
   topological_order: z.array(z.string()),
   n: z.number().int().positive(),
   seed: z.number().int(),
+  rng: z.string(),
+  coefficients: z.record(z.number()),
   assumptions: z.object({
     model: z.literal('linear_gaussian_sem'),
     root_distribution: z.literal('N(0,1)'),
@@ -144,8 +148,7 @@ export function handler(input: Input): Output {
   ];
 
   const diagnostics: DiagnosticsBlock = {
-    identifiability: 'identifiable',
-    unmeasured_confounding_present: false,
+    ...graphStatus(dag),
     overadjustment_detected: false,
     flags,
   };
@@ -158,6 +161,8 @@ export function handler(input: Input): Output {
     topological_order: order,
     n,
     seed,
+    rng: SIMULATION_RNG,
+    coefficients: Object.fromEntries([...edgeKeys].map(k => [k, coefficients[k] ?? 0.5])),
     assumptions: {
       model: 'linear_gaussian_sem',
       root_distribution: 'N(0,1)',

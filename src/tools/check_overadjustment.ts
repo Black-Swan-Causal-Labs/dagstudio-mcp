@@ -8,6 +8,7 @@
 //                                    collider whose conditioning would open
 //                                    a non-causal path
 
+import { graphStatus } from '../graph-status.js';
 import { z } from 'zod';
 
 import {
@@ -183,7 +184,7 @@ export function handler(input: Input): Output {
   const problematic = classifyAdjustmentSet(dag, Z, engineNodes, engineEdges);
   const check = checkAdjustmentSet(exp, out, Z, engineNodes, engineEdges);
   const sufficient = check.blocksBackdoor;
-  const ok = sufficient && problematic.length === 0;
+  const ok = check.valid && problematic.length === 0;
 
   // Backdoor paths the set leaves open (bounded listing, for explanation only;
   // `sufficient` itself comes from the exact d-separation test).
@@ -249,19 +250,14 @@ export function handler(input: Input): Output {
     );
   }
 
-  // The proposed analysis identifies the total effect only if the set is
-  // sufficient and carries no critical overadjustment flag.
-  const hasCritical = flags.some(f => f.severity === 'critical');
-
   const diagnostics: DiagnosticsBlock = {
-    identifiability: hasCritical ? 'unidentifiable' : 'identifiable',
-    unmeasured_confounding_present: false,
+    ...graphStatus(dag),
     overadjustment_detected: problematic.length > 0,
     overadjustment_variables: problematic.length ? problematic.map(p => p.id) : undefined,
     flags,
   };
 
-  const recommendation = buildRecommendation(problematic, Z, sufficient, instruments);
+  const recommendation = check.latentMembers.length ? "Exclude unmeasured variables and reassess the proposed set." : buildRecommendation(problematic, Z, sufficient, instruments);
 
   return {
     ok,

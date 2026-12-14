@@ -76,7 +76,7 @@ test('check_overadjustment: empty set on a confounded DAG → not sufficient, ok
   assert.deepEqual(result.open_backdoor_paths, [['X', 'C', 'Y']]);
   assert.deepEqual(result.problematic_variables, []);
   assert.equal(result.diagnostics.overadjustment_detected, false);
-  assert.equal(result.diagnostics.identifiability, 'unidentifiable');
+  assert.equal(result.diagnostics.identifiability, 'identifiable');
   assert.deepEqual(result.diagnostics.flags.map(f => f.code), ['ADJ_INSUFFICIENT']);
   assert.match(result.recommendation, /empty adjustment set/i);
   assert.match(result.recommendation, /analyze_dag/);
@@ -128,6 +128,8 @@ test('check_overadjustment: exposure-ancestor that blocks a backdoor path is not
 test('check_overadjustment: bidirected edge in the DSL is analyzed as latent confounding', () => {
   const dsl = 'dag { X [exposure]; Y [outcome]; X -> Y; X <-> Y }';
   const result = handler({ dagitty_string: dsl, adjustment_set: [] });
+  assert.equal(result.diagnostics.identifiability, 'unidentifiable');
+  assert.equal(result.diagnostics.unmeasured_confounding_present, true);
   assert.equal(result.ok, false);
   const codes = result.diagnostics.flags.map(f => f.code);
   assert.ok(codes.includes('INPUT_REWRITTEN'));
@@ -142,7 +144,7 @@ test('check_overadjustment: T11 conditioning on B (descendant of X) → OVERADJ_
   assert.equal(probs[0]?.id, 'B');
   assert.equal(probs[0]?.reason, 'descendant_of_exposure');
   assert.equal(result.diagnostics.overadjustment_detected, true);
-  assert.equal(result.diagnostics.identifiability, 'unidentifiable');
+  assert.equal(result.diagnostics.identifiability, 'identifiable');
   assert.deepEqual(result.diagnostics.overadjustment_variables, ['B']);
   const codes = result.diagnostics.flags.map(f => f.code);
   assert.deepEqual(codes, ['OVERADJ_DESCENDANT']);
@@ -166,11 +168,13 @@ test('check_overadjustment: T05 M-bias conditioning on M (collider) → OVERADJ_
   assert.ok(sources.includes('Greenland 2003'));
 });
 
-test('check_overadjustment: M-bias with justified collider conditioning {M, U1} → ok', () => {
+test('check_overadjustment: M-bias with latent U1 blocks the path but cannot be implemented', () => {
   // Conditioning on M opens path X←U1→M←U2→Y, but U1 is also conditioned and
   // re-blocks it. Engine pathBlocked handles this transparently.
   const result = handler({ dag: T05_MBIAS, adjustment_set: ['M', 'U1'] });
-  assert.equal(result.ok, true);
+  assert.equal(result.sufficient, true);
+  assert.equal(result.ok, false);
+  assert.ok(result.diagnostics.flags.some(f=>f.code==='ADJ_LATENT_MEMBER'));
   assert.deepEqual(result.problematic_variables, []);
 });
 
@@ -188,7 +192,7 @@ test('check_overadjustment: descendant of unconditioned collider → OVERADJ_DES
   // Conditioning on D opens the M-bias path, so the set is also insufficient.
   assert.equal(result.sufficient, false);
   assert.deepEqual(result.open_backdoor_paths, [['X', 'U1', 'M', 'U2', 'Y']]);
-  assert.equal(result.diagnostics.identifiability, 'unidentifiable');
+  assert.equal(result.diagnostics.identifiability, 'identifiable');
   assert.equal(result.diagnostics.overadjustment_detected, true);
 });
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Construct a Causal DAG"
+  short_description: "Draft a DAG and document its causal assumptions"
+  default_prompt: "Use $construct-causal-dag to draft a dag and document its causal assumptions."

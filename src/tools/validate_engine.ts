@@ -47,7 +47,7 @@ export const descriptor = {
         enum: ['main', 'effect_modification', 'all'],
         description:
           "'main' runs T01–T15. 'effect_modification' runs EM01–EM20. 'all' runs both. " +
-          "Default: 'all'.",
+          "Default: 'main'.",
       },
     },
     additionalProperties: false,
@@ -55,7 +55,7 @@ export const descriptor = {
 } as const;
 
 export function handler(input: Input): Output {
-  const suite = input.suite ?? 'all';
+  const suite = input.suite ?? 'main';
   const results: Output['results'] = [];
 
   if (suite === 'main' || suite === 'all') {

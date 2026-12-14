@@ -85,8 +85,8 @@ test('compute_bias: T11 overadjustment — adjusting on B (descendant of X) flag
   assert.ok(codes.includes('SIM_SEED_DETERMINISTIC'));
   assert.equal(out.diagnostics.overadjustment_detected, true);
   assert.deepEqual(out.diagnostics.overadjustment_variables, ['B']);
-  // identifiability flips to 'unidentifiable' because OVERADJ_DESCENDANT is critical.
-  assert.equal(out.diagnostics.identifiability, 'unidentifiable');
+  assert.equal(out.adjustment_set_valid, false);
+  assert.equal(out.diagnostics.identifiability, 'identifiable');
   // Schisterman cited because of OVERADJ_DESCENDANT.
   assert.ok(out.citations.some(c => c.source.startsWith('Schisterman')));
 });

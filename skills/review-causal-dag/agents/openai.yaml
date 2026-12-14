@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review a Causal DAG"
+  short_description: "Appraise causal assumptions and adjustment choices"
+  default_prompt: "Use $review-causal-dag to appraise causal assumptions and adjustment choices."

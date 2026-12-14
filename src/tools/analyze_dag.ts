@@ -289,8 +289,7 @@ function buildDiagnosticsBlock(
     flags.push(makeFlag(
       'CONF_LATENT_ON_BACKDOOR',
       `Latent variable(s) ${offenders.map(s => `'${s}'`).join(', ')} lie on at least one open ` +
-      'backdoor path. Identifiability through measured covariates alone is impossible without ' +
-      'further structural assumptions; sensitivity analyses are warranted.'
+      'backdoor path. Check whether measured variables block the path in the returned adjustment sets.'
     ));
   }
 

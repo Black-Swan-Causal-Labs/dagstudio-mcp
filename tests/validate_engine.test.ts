@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 
 import { handler } from '../src/tools/validate_engine.js';
 
-test('validate_engine: default suite=all → 35 cases all pass', () => {
+test('validate_engine: default suite=main → 15 cases all pass', () => {
   const out = handler({});
-  assert.equal(out.total, 35);
-  assert.equal(out.passed, 35);
+  assert.equal(out.total, 15);
+  assert.equal(out.passed, 15);
   assert.equal(out.all_pass, true);
   assert.deepEqual(out.reference_implementations, ['Pearl 2009', 'dagitty (Textor et al. 2016)']);
 });

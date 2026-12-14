@@ -1,4 +1,4 @@
-// dag-studio-mcp Worker entry. Same nine tools as the stdio server, exposed
+// dag-studio-mcp Worker entry. Same eight tools as the stdio server, exposed
 // over HTTP (Streamable HTTP at /mcp, SSE at /sse) via Cloudflare's McpAgent
 // + Durable Object pattern. The dispatch logic mirrors src/index.ts exactly
 // so the two transports stay behavior-identical.
@@ -19,33 +19,7 @@ import {
   type TokenRecord,
 } from './auth.js';
 
-import * as analyzeDag from '../tools/analyze_dag.js';
-import * as checkOveradjustment from '../tools/check_overadjustment.js';
-import * as classifyEffectModification from '../tools/classify_effect_modification.js';
-import * as computeBias from '../tools/compute_bias.js';
-import * as generateCode from '../tools/generate_code.js';
-import * as getCanonicalExample from '../tools/get_canonical_example.js';
-import * as parseDagitty from '../tools/parse_dagitty.js';
-import * as simulateData from '../tools/simulate_data.js';
-import * as validateEngine from '../tools/validate_engine.js';
-
-const TOOLS = [
-  parseDagitty,
-  analyzeDag,
-  checkOveradjustment,
-  getCanonicalExample,
-  validateEngine,
-  generateCode,
-  classifyEffectModification,
-  simulateData,
-  computeBias,
-] as const;
-type ToolModule = (typeof TOOLS)[number];
-
-const HANDLERS: Record<string, ToolModule> = Object.fromEntries(
-  TOOLS.map(t => [t.descriptor.name, t])
-);
-const DESCRIPTORS = TOOLS.map(t => t.descriptor);
+import { HANDLERS, DESCRIPTORS } from '../registry.js';
 
 interface Env {
   MCP_OBJECT: DurableObjectNamespace;
@@ -65,7 +39,7 @@ export class DagStudioMCP extends McpAgent<Env> {
 
     this.server.server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const { name, arguments: rawArgs } = request.params;
-      const tool = HANDLERS[name];
+      const tool = HANDLERS.get(name);
       if (!tool) {
         return {
           content: [{ type: 'text' as const, text: `Unknown tool: ${name}` }],

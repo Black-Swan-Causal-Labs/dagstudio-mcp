@@ -6,6 +6,7 @@
 // Composes check_overadjustment.handler() to derive OVERADJ_* flags so the
 // classification logic stays in one place.
 
+import { SIMULATION_RNG } from '../../dag-engine.js';
 import { z } from 'zod';
 
 import {
@@ -45,6 +46,8 @@ export const InputSchema = z.object({
 export type Input = z.infer<typeof InputSchema>;
 
 export const OutputSchema = z.object({
+  adjustment_set_valid: z.boolean(),
+  interpretation: z.string(),
   true_effect: z.number(),
   crude_estimate: z.number(),
   crude_bias: z.number(),
@@ -53,6 +56,8 @@ export const OutputSchema = z.object({
   bias_reduction: z.number(),
   n: z.number().int().positive(),
   seed: z.number().int(),
+  rng: z.string(),
+  coefficients: z.record(z.number()),
   diagnostics: DiagnosticsBlockSchema,
   citations: z.array(CitationSchema),
   engine_version: z.string(),
@@ -62,16 +67,9 @@ export type Output = z.infer<typeof OutputSchema>;
 export const descriptor = {
   name: 'compute_bias',
   description:
-    "Numerically demonstrate the bias of a proposed adjustment set. Computes the true total " +
-    "effect analytically from the SEM edge coefficients (sum of products along all directed " +
-    "X→Y paths), then fits two OLS regressions on simulated data: crude (Y ~ X) and adjusted " +
-    "(Y ~ X + Z). Reports each estimate, each bias against the true effect, and the bias " +
-    "reduction |crude_bias| − |adjusted_bias|.\n\n" +
-    "Translates a structural claim (\"adjust for {age, smoking}\") into a numerical " +
-    "demonstration. Composes check_overadjustment internally — any overadjustment flags " +
-    "emitted there are surfaced in this tool's diagnostics as well, so a single call " +
-    "captures both the numerical bias and the structural reason for it.\n\n" +
-    "Outputs are conditional on the linear Gaussian SEM (see simulate_data for assumptions).",
+    "Compare crude and adjusted OLS estimates to the known total effect in a linear Gaussian SEM. " +
+    "Legacy bias fields report single-run errors. Average across seeds to estimate bias. " +
+    "Graph identifiability by adjustment and proposed set validity are reported separately.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -194,12 +192,8 @@ export function handler(input: Input): Output {
     ...overadjFlags,
   ];
 
-  const hasCriticalOveradj = overadjFlags.some(f => f.severity === 'critical');
-
   const diagnostics: DiagnosticsBlock = {
-    identifiability: hasCriticalOveradj ? 'unidentifiable' : 'identifiable',
-    unmeasured_confounding_present: false,
-    overadjustment_detected: !overadj.ok,
+    ...overadj.diagnostics,
     overadjustment_variables: overadj.ok ? undefined : overadj.problematic_variables.map(p => p.id),
     flags,
   };
@@ -215,6 +209,8 @@ export function handler(input: Input): Output {
   const citations: Citation[] = [...citationKeys].map(k => ({ ...CITATIONS[k] }));
 
   return {
+    adjustment_set_valid: overadj.ok,
+    interpretation: 'The bias fields are single-run estimation errors. Average errors over independent simulations to estimate bias.',
     true_effect: trueEffect,
     crude_estimate: crudeEstimate,
     crude_bias: crudeBias,
@@ -223,6 +219,8 @@ export function handler(input: Input): Output {
     bias_reduction: biasReduction,
     n,
     seed,
+    rng: SIMULATION_RNG,
+    coefficients: Object.fromEntries([...edgeKeys].map(k => [k, coefficients[k] ?? 0.5])),
     diagnostics,
     citations,
     engine_version: ENGINE_VERSION,
