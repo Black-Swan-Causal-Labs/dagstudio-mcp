@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: >-
+  Please cite this software if you use it in your research.
+  For simulations, also report the engine version, graph specification, seed and simulation parameters.
+type: software
+title: "DAG Studio MCP Server"
+authors:
+  - family-names: "Diaz-Decaro"
+    given-names: "John"
+    affiliation: "Black Swan Causal Labs"
+    orcid: "https://orcid.org/0000-0001-6487-2113"
+version: "0.1.0"
+license: Apache-2.0
+repository-code: "https://github.com/Black-Swan-Causal-Labs/dagstudio-mcp"
+abstract: >-
+  The DAG Studio MCP Server provides read-only analysis of causal directed acyclic graphs through the Model Context Protocol. Researchers can inspect backdoor paths, identify adjustment sets and simulate bias under specified assumptions. The server runs over standard input and output or as a hosted service. It does not modify the live DAG Studio canvas.
+keywords:
+  - causal inference
+  - directed acyclic graphs
+  - confounding
+  - adjustment sets
+  - Model Context Protocol
